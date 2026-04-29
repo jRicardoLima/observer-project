@@ -1,8 +1,4 @@
-# Projeto Observer
-
-Laboratório prático de observabilidade com Kubernetes, Prometheus e Grafana, criado para estudar os fundamentos de coleta, armazenamento e visualização de métricas em um ambiente simples, reproduzível e didático.
-
-## Visão geral
+# Visão geral
 
 Este projeto documenta a construção de um ambiente de observabilidade com foco em métricas: um cluster Kubernetes executa Prometheus e Grafana, enquanto uma aplicação de demonstração expõe métricas no endpoint `/metrics` no formato esperado pelo Prometheus. O fluxo principal é direto: a aplicação publica métricas, o Prometheus faz o scrape periódico desses dados e o Grafana consulta o Prometheus para montar dashboards e painéis.
 
