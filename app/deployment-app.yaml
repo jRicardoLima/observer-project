@@ -1,0 +1,38 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-observer-app
+  namespace: observer-tools
+  labels:
+    app: demo-observer-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo-observer-app
+  template:
+    metadata:
+      labels:
+        app: demo-observer-app
+    spec:
+      containers:
+        - name: app
+          image: python:3.12-slim
+          command: ["python", "/app/app.py"]
+          ports:
+            - containerPort: 8000
+          volumeMounts:
+            - name: app-script
+              mountPath: /app
+              readOnly: true
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "150m"
+              memory: "128Mi"
+      volumes:
+        - name: app-script
+          configMap:
+            name: demo-observer-app-script

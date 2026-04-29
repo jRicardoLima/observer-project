@@ -1,0 +1,53 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus-app
+  namespace: observer-tools
+  labels:
+    app.kubernetes.io/name: prometheus-app
+    app.kubernetes.io/instance: prometheus-app-instance
+    app.kubernetes.io/component: prometheus-app-protocol
+    app.kubernetes.io/part-of: observer-tools
+    app.kubernetes.io/managed-by: manual
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+     app.kubernetes.io/name: prometheus-app
+     app.kubernetes.io/instance: prometheus-app-instance
+  template:
+    metadata:
+      labels:
+       app.kubernetes.io/name: prometheus-app
+       app.kubernetes.io/instance: prometheus-app-instance
+    spec:
+     containers:
+      - name: prometheus
+        image:  prom/prometheus:latest
+        imagePullPolicy: IfNotPresent
+        args:
+          - '--config.file=/etc/prometheus/prometheus.yml'
+          - '--storage.tsdb.path=/prometheus'
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "125Mi"
+          limits:              
+            cpu: "250m"
+            memory: "250Mi"
+        ports:
+          - containerPort: 9090
+            name: prometheus
+        volumeMounts:
+          - name: config-prometheus
+            mountPath: /etc/prometheus
+          - name: prom-data
+            mountPath: /prometheus
+     volumes:
+      - name: config-prometheus
+        configMap:
+          name: prometheus-config
+      - name: prom-data
+        persistentVolumeClaim:
+          claimName: prometheus-data-pvc       
+
