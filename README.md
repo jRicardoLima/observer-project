@@ -2,14 +2,6 @@
 
 Este projeto documenta a construção de um ambiente de observabilidade completo com foco em **métricas** e **logs**: um cluster Kubernetes executa Prometheus, Loki, Grafana Alloy e Grafana, enquanto uma aplicação de demonstração expõe métricas no endpoint `/metrics` no formato esperado pelo Prometheus. O fluxo principal combina dois pipelines: **métricas** (aplicação → Prometheus → Grafana) e **logs** (pods → Alloy → Loki → Grafana).
 
-## Objetivos
-
-- Praticar a criação manual de recursos Kubernetes como `Deployment`, `Service`, `PersistentVolumeClaim`, `ConfigMap`, `ServiceAccount`, `ClusterRole` e `ClusterRoleBinding`.
-- Entender como o Prometheus coleta métricas via HTTP/HTTPS a partir de endpoints compatíveis com o formato de exposição de métricas.
-- Aprender a configurar o Grafana Alloy para coletar logs de pods Kubernetes e enviá-los ao Loki.
-- Compreender a diferença entre coleta **pull-based** (Prometheus) e **push-based** (Alloy → Loki).
-- Aprender a montar dashboards no Grafana a partir de métricas reais (PromQL) e logs (LogQL) coletados em laboratório.
-
 ## Arquitetura
 
 ```text
@@ -264,12 +256,3 @@ No Grafana, o fluxo básico é:
 | **Indexação** | Dados completos | Apenas labels (economia de storage) |
 
 Para observabilidade completa, ambos são necessários: **Prometheus** responde perguntas sobre desempenho e recursos, enquanto **Loki** permite investigar o contexto e causa raiz de problemas através dos logs.
-
-## Aprendizados do projeto
-
-- Como configurar RBAC no Kubernetes para permitir acesso a recursos do cluster
-- Diferença entre coleta pull-based (Prometheus scraping) e push-based (Alloy sending)
-- Como o Loki indexa apenas labels para economia de armazenamento
-- Debugging de permissões RBAC através de logs (`pods is forbidden`, `cannot get resource pods/log`)
-- Uso de `kubectl port-forward` para testar serviços internos do cluster
-- Consultas básicas com PromQL e LogQL para criar dashboards efetivos
