@@ -25,6 +25,26 @@ spec:
       - name: prometheus
         image:  prom/prometheus:latest
         imagePullPolicy: IfNotPresent
+        startupProbe:
+          httpGet:
+            path: /-/ready
+            port: 9090
+          failureThreshold: 180
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /-/ready
+            port: 9090
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 2
+        livenessProbe:
+          httpGet:
+            path: /-/ready
+            port: 9090
+          initialDelaySeconds: 15
+          periodSeconds: 15
+          timeoutSeconds: 2
         args:
           - '--config.file=/etc/prometheus/prometheus.yml'
           - '--storage.tsdb.path=/prometheus'

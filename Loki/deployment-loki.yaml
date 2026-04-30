@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loki-logs
+  namespace: observer-tools
+  labels:
+    app.kubernetes.io/name: loki-logs-app
+    app.kubernetes.io/instance: loki-logs-instance
+    app.kubernetes.io/component: loki-logs-protocol
+    app.kubernetes.io/part-of: observer-tools
+    app.kubernetes.io/managed-by: manual
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: loki-logs-app
+      app.kubernetes.io/instance: loki-logs-instance
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: loki-logs-app
+        app.kubernetes.io/instance: loki-logs-instance
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: loki-logs
+          image: grafana/loki:3.4.2
+          imagePullPolicy: IfNotPresent
+          args:
+            - '-config.file=/etc/loki/loki-config.yaml'
+          ports:
+            - containerPort: 3100
+              name: http
+          startupProbe:
+            httpGet:
+              port: 3100
+              path: /ready
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              port: 3100
+              path: /ready
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              port: 3100
+              path: /ready
+            initialDelaySeconds: 20
+            periodSeconds: 15
+            timeoutSeconds: 2
+          resources:
+            requests:
+              cpu: "120m"
+              memory: "140Mi"
+            limits:
+              cpu: "240m"
+              memory: "280Mi"
+          volumeMounts:
+            - name: loki-storage
+              mountPath: /loki
+            - name: loki-config
+              mountPath: /etc/loki
+
+      volumes:
+        - name: loki-config
+          configMap:
+            name: loki-logs-configmap
+        - name: loki-storage
+          persistentVolumeClaim:
+            claimName: loki-data-pvc
+
+      

@@ -1,12 +1,14 @@
 # Visão geral
 
-Este projeto documenta a construção de um ambiente de observabilidade com foco em métricas: um cluster Kubernetes executa Prometheus e Grafana, enquanto uma aplicação de demonstração expõe métricas no endpoint `/metrics` no formato esperado pelo Prometheus. O fluxo principal é direto: a aplicação publica métricas, o Prometheus faz o scrape periódico desses dados e o Grafana consulta o Prometheus para montar dashboards e painéis.
+Este projeto documenta a construção de um ambiente de observabilidade completo com foco em **métricas** e **logs**: um cluster Kubernetes executa Prometheus, Loki, Grafana Alloy e Grafana, enquanto uma aplicação de demonstração expõe métricas no endpoint `/metrics` no formato esperado pelo Prometheus. O fluxo principal combina dois pipelines: **métricas** (aplicação → Prometheus → Grafana) e **logs** (pods → Alloy → Loki → Grafana).
 
 ## Objetivos
 
-- Praticar a criação manual de recursos Kubernetes como `Deployment`, `Service`, `Persistent` e `ConfigMap`.
+- Praticar a criação manual de recursos Kubernetes como `Deployment`, `Service`, `PersistentVolumeClaim`, `ConfigMap`, `ServiceAccount`, `ClusterRole` e `ClusterRoleBinding`.
 - Entender como o Prometheus coleta métricas via HTTP/HTTPS a partir de endpoints compatíveis com o formato de exposição de métricas.
-- Aprender a montar dashboards no Grafana a partir de métricas reais coletadas em laboratório.
+- Aprender a configurar o Grafana Alloy para coletar logs de pods Kubernetes e enviá-los ao Loki.
+- Compreender a diferença entre coleta **pull-based** (Prometheus) e **push-based** (Alloy → Loki).
+- Aprender a montar dashboards no Grafana a partir de métricas reais (PromQL) e logs (LogQL) coletados em laboratório.
 
 ## Arquitetura
 
@@ -20,19 +22,33 @@ Este projeto documenta a construção de um ambiente de observabilidade com foco
                                                                 v
                                                       +-------------------+
                                                       |      Grafana      |
-                                                      | dashboards/painéis|
-                                                      +-------------------+
+        Pods (stdout/stderr)                          | dashboards/painéis|
+                |                                     +-------------------+
+                | descobre e lê logs                            ^
+                v                                               |
+        +-------------------+         push logs         +-------+--------+
+        |  Grafana Alloy    | -----------------------> |      Loki       |
+        | coletor de logs   |                          | armazena logs   |
+        +-------------------+                          +-----------------+
+                                                                |
+                                                                | LogQL
+                                                                |
+                                                       (Grafana consulta)
 ```
 
-A aplicação de demonstração expõe métricas em texto simples, o Prometheus coleta essas métricas em intervalos configurados e o Grafana usa o Prometheus como data source para consultas e visualização.
+**Pipeline de Métricas:** A aplicação de demonstração expõe métricas em texto simples, o Prometheus coleta essas métricas em intervalos configurados (pull) e o Grafana usa o Prometheus como data source para consultas e visualização.
+
+**Pipeline de Logs:** O Grafana Alloy descobre pods automaticamente via API do Kubernetes, lê seus logs (stdout/stderr), adiciona labels (namespace, pod, container) e envia (push) para o Loki. O Grafana consulta o Loki usando LogQL para visualizar e filtrar logs.
 
 ## Stack utilizada
 
 | Componente | Papel no projeto                                                                                              |
 |---|---------------------------------------------------------------------------------------------------------------|
-| Kubernetes | Orquestra os recursos do laboratório, como Pods, Deployments, Services, Persistent Volume Claim e ConfigMaps. |
+| Kubernetes | Orquestra os recursos do laboratório, como Pods, Deployments, Services, Persistent Volume Claim, ConfigMaps, ServiceAccounts e RBAC. |
 | Prometheus | Faz scrape dos endpoints de métricas, armazena séries temporais e disponibiliza consultas via PromQL.         |
-| Grafana | Cria dashboards e painéis a partir das métricas coletadas pelo Prometheus.                                    |
+| Loki | Recebe logs do Alloy (push), indexa apenas labels (não o conteúdo completo) e armazena logs compactados.     |
+| Grafana Alloy | Coletor que descobre pods, lê logs dos containers e envia para o Loki com labels automáticas.                 |
+| Grafana | Cria dashboards e painéis a partir das métricas (Prometheus) e logs (Loki), centralizando a visualização.     |
 | Python simples via ConfigMap | Simula uma aplicação mínima com `/`, `/health` e `/metrics`, sem exigir build de imagem customizada.          |
 
 ## Estrutura esperada
@@ -51,11 +67,22 @@ projeto-observer/
 ├── prometheus/
 │   ├── config-map-prometheus.yaml
 │   ├── deployment-prometheus.yaml
+│   ├── pvc-prometheus.yaml
 │   └── service-prometheus.yaml
+├── loki/
+│   ├── config-map-loki.yaml
+│   ├── deployment-loki.yaml
+│   ├── pvc-loki.yaml
+│   └── service-loki.yaml
+├── alloy/
+│   ├── config-map-alloy.yaml
+│   ├── deployment-alloy.yaml
+│   ├── pvc-alloy.yaml
+│   ├── service-account-alloy.yaml
+│   ├── cluster-role-alloy.yaml
+│   └── cluster-role-binding-alloy.yaml
 └── Namespace.yaml
 ```
-
-A separação por diretórios ajuda a manter o projeto didático e facilita a evolução futura para novos componentes, como alerting, logs e traces.
 
 ### Aplicação demo
 
@@ -81,6 +108,16 @@ demo_requests_total 42
 | `demo_uptime_seconds` | `gauge` | Mostrar há quanto tempo a aplicação está em execução. |
 | `demo_random_value` | `gauge` | Simular um valor variável para testes visuais no Grafana. |
 | `up{job="demo-observer-app"}` | série padrão do Prometheus | Validar se o alvo está saudável e sendo raspado com sucesso. |
+
+## RBAC para coleta de logs
+
+Para que o Alloy consiga descobrir pods e ler logs de containers em todo o cluster, é necessário configurar RBAC (Role-Based Access Control). O projeto utiliza:
+
+- **ServiceAccount** `alloy` no namespace `observer-tools`
+- **ClusterRole** com permissões para `list`, `get`, `watch` de pods e `get` de `pods/log`
+- **ClusterRoleBinding** vinculando a ServiceAccount ao ClusterRole
+
+Sem essas permissões, o Alloy não consegue acessar os logs dos pods e gera erros como `pods is forbidden` ou `pods/log is forbidden`.
 
 ## Dashboards criados
 
@@ -108,15 +145,36 @@ rate(demo_requests_total[1m])
 demo_uptime_seconds / 60
 ```
 
-O Grafana permite criar esses painéis manualmente a partir da UI de dashboards, adicionando painéis, escolhendo o data source Prometheus e configurando visualizações como `Stat`, `Time series` e `Gauge`.
+Exemplos de consultas LogQL usadas no Grafana Explore:
+
+```logql
+{namespace="observer-tools"}
+```
+
+```logql
+{namespace="observer-tools", pod=~"grafana.*"}
+```
+
+```logql
+{namespace="observer-tools"} |= "error"
+```
+
+```logql
+sum(count_over_time({namespace="observer-tools"} |= "error" [5m])) by (container)
+```
+
+O Grafana permite criar esses painéis manualmente a partir da UI de dashboards, adicionando painéis, escolhendo o data source Prometheus ou Loki e configurando visualizações como `Stat`, `Time series`, `Gauge` e `Logs`.
 
 ## Como executar
 
 ### 1. Aplicar os manifests
 
 ```bash
-kubectl apply -f grafana/
+kubectl apply -f Namespace.yaml
 kubectl apply -f prometheus/
+kubectl apply -f loki/
+kubectl apply -f alloy/
+kubectl apply -f grafana/
 kubectl apply -f app/
 ```
 
@@ -128,7 +186,7 @@ Os recursos podem ser organizados por pasta e aplicados em lote, o que facilita 
 kubectl get pods -n observer-tools
 ```
 
-O esperado é que Grafana, Prometheus e a aplicação demo estejam com status `Running`.
+O esperado é que Grafana, Prometheus, Loki, Alloy e a aplicação demo estejam com status `Running`.
 
 ### 3. Testar a aplicação demo
 
@@ -150,7 +208,68 @@ Esse teste valida tanto a disponibilidade da aplicação quanto o formato de sa�
 
 Depois de configurar o `scrape_config`, é possível verificar em **Status > Targets** se os alvos estão `UP`. Um alvo saudável também aparece em consultas como `up` e contribui para o resultado de `sum(up)`.
 
-### 5. Criar dashboards no Grafana
+### 5. Validar labels do Loki
 
-No Grafana, o fluxo básico é: criar dashboard, adicionar painel, selecionar Prometheus como data source, escrever a query e salvar.
+Verificar se o Loki está recebendo logs do Alloy:
 
+```bash
+kubectl port-forward -n observer-tools svc/loki-logs-service 3100:3100
+```
+
+Em outro terminal:
+
+```bash
+curl http://localhost:3100/loki/api/v1/labels
+```
+
+O esperado é receber um JSON com labels como `namespace`, `pod`, `container`, `app`, `job`, `cluster`, `instance` e `service_name`.
+
+### 6. Verificar logs do Alloy
+
+Para debugar problemas de coleta de logs:
+
+```bash
+kubectl logs -f deployment/alloy-logs -n observer-tools
+```
+
+Procure por mensagens como `tailer running` (sucesso) ou erros de permissão RBAC como `pods is forbidden` ou `pods/log is forbidden`.
+
+### 7. Criar dashboards no Grafana
+
+No Grafana, o fluxo básico é:
+
+**Para métricas:**
+1. Criar dashboard
+2. Adicionar painel
+3. Selecionar Prometheus como data source
+4. Escrever a query PromQL
+5. Salvar
+
+**Para logs:**
+1. Acessar **Explore**
+2. Selecionar Loki como data source
+3. Escrever query LogQL (ex: `{namespace="observer-tools"}`)
+4. Filtrar logs com `|=`, `!=`, `|~`, `!~`
+5. Criar dashboards a partir das queries validadas
+
+## Diferença entre Prometheus e Loki
+
+| Aspecto | Prometheus | Loki + Alloy |
+|---------|------------|--------------|
+| **Tipo de dado** | Métricas (números) | Logs (texto) |
+| **Coleta** | Pull (Prometheus busca) | Push (Alloy envia) |
+| **Query Language** | PromQL | LogQL |
+| **O que monitora** | Performance, recursos, contadores | Eventos, erros, debug, stack traces |
+| **Quando usar** | "Como está funcionando?" | "O que aconteceu?" |
+| **Indexação** | Dados completos | Apenas labels (economia de storage) |
+
+Para observabilidade completa, ambos são necessários: **Prometheus** responde perguntas sobre desempenho e recursos, enquanto **Loki** permite investigar o contexto e causa raiz de problemas através dos logs.
+
+## Aprendizados do projeto
+
+- Como configurar RBAC no Kubernetes para permitir acesso a recursos do cluster
+- Diferença entre coleta pull-based (Prometheus scraping) e push-based (Alloy sending)
+- Como o Loki indexa apenas labels para economia de armazenamento
+- Debugging de permissões RBAC através de logs (`pods is forbidden`, `cannot get resource pods/log`)
+- Uso de `kubectl port-forward` para testar serviços internos do cluster
+- Consultas básicas com PromQL e LogQL para criar dashboards efetivos

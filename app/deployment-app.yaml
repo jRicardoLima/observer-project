@@ -19,6 +19,28 @@ spec:
         - name: app
           image: python:3.12-slim
           command: ["python", "/app/app.py"]
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            failureThreshold: 30
+            periodSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3
+          readinessProbe:
+              httpGet:
+                path: /health
+                port: 8000
+              initialDelaySeconds: 3
+              periodSeconds: 5
+              timeoutSeconds: 2
+              failureThreshold: 3
           ports:
             - containerPort: 8000
           volumeMounts:

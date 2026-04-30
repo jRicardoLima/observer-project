@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alloy-logs
+  namespace: observer-tools
+  labels:
+    app.kubernetes.io/name: alloy-logs-app
+    app.kubernetes.io/instance: alloy-logs-instance
+    app.kubernetes.io/component: alloy-logs-protocol
+    app.kubernetes.io/part-of: observer-tools
+    app.kubernetes.io/managed-by: manual
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: alloy-logs-app
+      app.kubernetes.io/instance: alloy-logs-instance
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: alloy-logs-app
+        app.kubernetes.io/instance: alloy-logs-instance
+    spec:
+      serviceAccountName: alloy
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: alloy
+          image: grafana/alloy
+          imagePullPolicy: IfNotPresent
+          args:
+            - run
+            - /etc/alloy/config.alloy
+            - --server.http.listen-addr=0.0.0.0:12345
+            - --storage.path=/var/lib/alloy/data
+          ports:
+           - containerPort: 12345
+             protocol: TCP
+          resources:
+            requests:
+              cpu: "120m"
+              memory: "140Mi"
+            limits:
+              cpu: "240m"
+              memory: "248Mi"
+          volumeMounts:
+            - mountPath: /var/lib/alloy/data
+              name: alloy-data
+            - mountPath: /etc/alloy
+              name: alloy-config
+
+      volumes:
+        - name: alloy-data
+          persistentVolumeClaim:
+            claimName: alloy-logs-pvc
+        - name: alloy-config
+          configMap:
+            name: configmap-alloy
+
+      

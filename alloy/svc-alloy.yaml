@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy-logs-service
+  namespace: observer-tools
+spec:
+  selector:
+    app.kubernetes.io/name: alloy-logs-app
+    app.kubernetes.io/instance: alloy-logs-instance
+  ports:
+    - protocol: TCP
+      port: 12345
+      targetPort: 12345
+  type: ClusterIP
+  
